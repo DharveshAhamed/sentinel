@@ -8,8 +8,55 @@ export interface HealthStatus {
   timestamp: string;
 }
 
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  role: string;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  created_at: string;
+  organizations: OrganizationSummary[];
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: "bearer";
+  user: UserProfile;
+}
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+const TOKEN_STORAGE_KEY = "sentinel_access_token";
+
+export function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token: string): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+}
+
+export function clearStoredToken(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+async function parseError(response: Response): Promise<string> {
+  try {
+    const data = (await response.json()) as { detail?: string };
+    if (typeof data.detail === "string") return data.detail;
+  } catch {
+    // Ignore non-JSON error body
+  }
+  return `Request failed (HTTP ${response.status})`;
+}
 
 export async function fetchHealthStatus(): Promise<{
   data: HealthStatus;
@@ -29,4 +76,52 @@ export async function fetchHealthStatus(): Promise<{
   }
 
   return { data: payload, latencyMs };
+}
+
+export async function registerUser(input: {
+  name: string;
+  email: string;
+  password: string;
+  organization_name?: string;
+}): Promise<AuthTokenResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: input.name,
+      email: input.email,
+      password: input.password,
+      organization_name: input.organization_name || undefined,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as AuthTokenResponse;
+}
+
+export async function loginUser(input: {
+  email: string;
+  password: string;
+}): Promise<AuthTokenResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as AuthTokenResponse;
+}
+
+export async function fetchCurrentUser(token: string): Promise<UserProfile> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as UserProfile;
 }
