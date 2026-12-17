@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
+    github_app_id: str = ""
+    github_app_slug: str = ""
+    github_app_private_key_path: str = "secrets/github-app.pem"
+    github_webhook_secret: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

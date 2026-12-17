@@ -18,3 +18,7 @@ frontend/out/
 # macOS & Editors
 .DS_Store
 .vscode/
+
+# GitHub App Secrets
+*.pem
+backend/secrets/
