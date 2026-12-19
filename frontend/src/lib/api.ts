@@ -125,3 +125,124 @@ export async function fetchCurrentUser(token: string): Promise<UserProfile> {
   }
   return (await response.json()) as UserProfile;
 }
+
+export interface GitHubInstallUrl {
+  install_url: string;
+  app_slug: string;
+}
+
+export interface GitHubRemoteRepository {
+  github_repository_id: number;
+  name: string;
+  full_name: string;
+  default_branch: string;
+  private: boolean;
+  html_url: string;
+}
+
+export interface ConnectedRepository {
+  id: string;
+  organization_id: string;
+  github_repository_id: number;
+  name: string;
+  full_name: string;
+  default_branch: string;
+  installation_id: number | null;
+  connected_at: string;
+}
+
+export interface CommitSummary {
+  sha: string;
+  message: string;
+  author: string;
+  committed_at: string | null;
+}
+
+export interface RepositoryDetail extends ConnectedRepository {
+  latest_commit: CommitSummary | null;
+}
+
+export async function fetchGitHubInstallUrl(
+  token: string
+): Promise<GitHubInstallUrl> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/repositories/github/install-url`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as GitHubInstallUrl;
+}
+
+export async function fetchInstallationRepositories(
+  token: string,
+  installationId: number
+): Promise<GitHubRemoteRepository[]> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/repositories/github/installations/${installationId}/repos`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as GitHubRemoteRepository[];
+}
+
+export async function fetchConnectedRepositories(
+  token: string
+): Promise<ConnectedRepository[]> {
+  const response = await fetch(`${API_BASE_URL}/api/repositories`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as ConnectedRepository[];
+}
+
+export async function connectRepository(
+  token: string,
+  payload: {
+    organization_id: string;
+    installation_id: number;
+    github_repository_id: number;
+  }
+): Promise<ConnectedRepository> {
+  const response = await fetch(`${API_BASE_URL}/api/repositories/connect`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as ConnectedRepository;
+}
+
+export async function fetchRepositoryDetail(
+  token: string,
+  repositoryId: string
+): Promise<RepositoryDetail> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/repositories/${repositoryId}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as RepositoryDetail;
+}
