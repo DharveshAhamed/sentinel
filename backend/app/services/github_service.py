@@ -5,6 +5,8 @@ import hashlib
 import hmac
 from pathlib import Path
 from typing import Any
+import io
+import zipfile
 
 from fastapi import HTTPException, status
 import httpx
@@ -148,3 +150,42 @@ def verify_webhook_signature(
     ).hexdigest()
     expected_header = f"sha256={expected_mac}"
     return hmac.compare_digest(expected_header, signature_header)
+
+def download_repository_archive(
+    installation_id: int,
+    full_name: str,
+    ref: str,
+    destination: Path,
+) -> Path:
+    """Download and safely extract a repository zipball into destination.
+
+    Uses GitHub's short-lived installation token and rejects any archive member
+    that attempts path traversal (Zip Slip). Returns the extracted repo root.
+    """
+    token = get_installation_token(installation_id)
+    url = f"{GITHUB_API_BASE}/repos/{full_name}/zipball/{ref}"
+
+    with httpx.Client(timeout=60.0, follow_redirects=True) as client:
+        response = client.get(url, headers=_github_headers(token))
+
+    if response.status_code != status.HTTP_200_OK:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to download repository archive (HTTP {response.status_code}).",
+        )
+
+    dest_resolved = destination.resolve()
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        for member in archive.infolist():
+            target_path = (dest_resolved / member.filename).resolve()
+            if not str(target_path).startswith(str(dest_resolved) + "/") and target_path != dest_resolved:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Repository archive contained an unsafe file path.",
+                )
+        archive.extractall(dest_resolved)
+
+    # GitHub zipballs wrap files inside a single top-level directory
+    entries = [p for p in dest_resolved.iterdir() if p.is_dir()]
+    return entries[0] if len(entries) == 1 else dest_resolved
+
