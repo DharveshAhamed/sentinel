@@ -14,13 +14,14 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/", phase: null },
   { label: "Repositories", href: "/repositories", phase: null },
-  { label: "Scan History", href: null, phase: "Phase 3" },
-  { label: "Vulnerabilities", href: null, phase: "Phase 3" },
+  { label: "Scan History", href: "/scans", phase: null },
+  { label: "Vulnerabilities", href: "/vulnerabilities", phase: null },
   { label: "AI Workforce", href: null, phase: "Phase 4" },
   { label: "Remediation", href: null, phase: "Phase 5" },
   { label: "Reports", href: null, phase: "Phase 4" },
   { label: "Settings", href: null, phase: "Phase 8" },
 ];
+
 
 interface AppShellProps {
   user: UserProfile;

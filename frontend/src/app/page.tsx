@@ -9,10 +9,14 @@ import {
   fetchConnectedRepositories,
   fetchCurrentUser,
   fetchHealthStatus,
+  fetchScans,
+  fetchVulnerabilities,
   getStoredToken,
   type ConnectedRepository,
   type HealthStatus,
+  type ScanRecord,
   type UserProfile,
+  type VulnerabilityRecord,
 } from "@/lib/api";
 
 export default function DashboardPage() {
@@ -21,6 +25,8 @@ export default function DashboardPage() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [repos, setRepos] = useState<ConnectedRepository[]>([]);
+  const [scans, setScans] = useState<ScanRecord[]>([]);
+  const [vulns, setVulns] = useState<VulnerabilityRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadDashboard = useCallback(async () => {
@@ -32,15 +38,20 @@ export default function DashboardPage() {
 
     setLoading(true);
     try {
-      const [profile, healthRes, connectedRepos] = await Promise.all([
-        fetchCurrentUser(token),
-        fetchHealthStatus(),
-        fetchConnectedRepositories(token),
-      ]);
+      const [profile, healthRes, connectedRepos, scanList, vulnList] =
+        await Promise.all([
+          fetchCurrentUser(token),
+          fetchHealthStatus(),
+          fetchConnectedRepositories(token),
+          fetchScans(token),
+          fetchVulnerabilities(token),
+        ]);
       setUser(profile);
       setHealth(healthRes.data);
       setLatencyMs(healthRes.latencyMs);
       setRepos(connectedRepos);
+      setScans(scanList);
+      setVulns(vulnList);
     } catch {
       clearStoredToken();
       router.replace("/login");
@@ -62,6 +73,9 @@ export default function DashboardPage() {
   }
 
   const isHealthy = health?.status === "healthy";
+  const openVulns = vulns.filter((v) => v.status === "open");
+  const criticalCount = openVulns.filter((v) => v.severity === "critical").length;
+  const highCount = openVulns.filter((v) => v.severity === "high").length;
 
   return (
     <AppShell
@@ -100,9 +114,13 @@ export default function DashboardPage() {
           {
             label: "Connected Repositories",
             value: String(repos.length),
-            note: repos.length > 0 ? "Synced via GitHub App" : "Connect your first repo",
+            note: `${scans.length} total scan(s) run`,
           },
-          { label: "Open Vulnerabilities", value: "0", note: "Scanners in Phase 3" },
+          {
+            label: "Open Vulnerabilities",
+            value: String(openVulns.length),
+            note: `${criticalCount} critical · ${highCount} high`,
+          },
           { label: "Active AI Agents", value: "0 / 6", note: "LangGraph in Phase 4" },
           { label: "Validated Fixes", value: "0", note: "Sandbox in Phase 6" },
         ].map((card) => (
@@ -120,22 +138,43 @@ export default function DashboardPage() {
       </section>
 
       <section className="mt-8 rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold">Connected Repositories</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              {repos.length > 0
-                ? `${repos.length} repository(s) connected to your workspace.`
-                : "No GitHub repositories connected yet."}
-            </p>
-          </div>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold">Recent Scans</h2>
           <Link
-            href="/repositories"
-            className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400"
+            href="/scans"
+            className="text-xs font-medium text-cyan-400 hover:text-cyan-300"
           >
-            Manage Repositories
+            View all →
           </Link>
         </div>
+
+        {scans.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-400">
+            No scans yet. Head to Repositories to run your first security scan.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-2">
+            {scans.slice(0, 5).map((scan) => (
+              <Link
+                key={scan.id}
+                href={`/vulnerabilities?scan_id=${scan.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-4 py-3 text-sm transition hover:border-cyan-500/50"
+              >
+                <div>
+                  <span className="font-medium text-white">
+                    {scan.repository_name ?? scan.repository_id}
+                  </span>
+                  <span className="ml-2 text-xs text-slate-400">
+                    ({scan.branch} · {scan.commit_sha.slice(0, 7)})
+                  </span>
+                </div>
+                <span className="text-xs text-slate-300">
+                  {scan.status} · {scan.findings_count} finding(s)
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
     </AppShell>
   );

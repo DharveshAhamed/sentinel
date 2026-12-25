@@ -16,6 +16,7 @@ import {
   type GitHubRemoteRepository,
   type RepositoryDetail,
   type UserProfile,
+  startRepositoryScan,
 } from "@/lib/api";
 
 function RepositoriesContent() {
@@ -40,6 +41,9 @@ function RepositoriesContent() {
   const [inspectingRepoId, setInspectingRepoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [scanningRepoId, setScanningRepoId] = useState<string | null>(null);
+
 
   const loadInitialData = useCallback(async () => {
     const token = getStoredToken();
@@ -165,6 +169,25 @@ function RepositoriesContent() {
       setInspectingRepoId(null);
     }
   }
+
+  async function handleStartScan(repo: ConnectedRepository) {
+  const token = getStoredToken();
+  if (!token) return;
+
+  setScanningRepoId(repo.id);
+  setError(null);
+  setNotice(null);
+  try {
+    await startRepositoryScan(token, repo.id);
+    setNotice(`Security scan queued for ${repo.full_name}. Redirecting to Scan History...`);
+    router.push("/scans");
+  } catch (err) {
+    setError(err instanceof Error ? err.message : "Failed to start scan.");
+  } finally {
+    setScanningRepoId(null);
+  }
+}
+
 
   if (loading || !user) {
     return (
@@ -318,9 +341,15 @@ function RepositoriesContent() {
                       ? "Fetching..."
                       : "Latest Commit"}
                   </button>
-                  <span className="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-1.5 text-xs text-slate-500">
-                    Scan (Phase 3)
-                  </span>
+                  <button
+  type="button"
+  disabled={scanningRepoId === repo.id}
+  onClick={() => void handleStartScan(repo)}
+  className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+>
+  {scanningRepoId === repo.id ? "Starting..." : "Scan Now"}
+</button>
+
                 </div>
               </div>
             ))}

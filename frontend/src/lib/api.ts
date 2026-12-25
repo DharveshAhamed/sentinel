@@ -246,3 +246,95 @@ export async function fetchRepositoryDetail(
   }
   return (await response.json()) as RepositoryDetail;
 }
+
+export interface ScanRecord {
+  id: string;
+  repository_id: string;
+  repository_name: string | null;
+  commit_sha: string;
+  branch: string;
+  status: string;
+  started_at: string | null;
+  completed_at: string | null;
+  findings_count: number;
+  critical_count: number;
+  high_count: number;
+  medium_count: number;
+  low_count: number;
+}
+
+export interface VulnerabilityRecord {
+  id: string;
+  scan_id: string;
+  rule_id: string;
+  title: string;
+  description: string;
+  severity: string;
+  affected_file: string;
+  line_number: number | null;
+  evidence: Record<string, unknown> | null;
+  confidence: string;
+  status: string;
+}
+
+export async function startRepositoryScan(
+  token: string,
+  repositoryId: string,
+  branch?: string
+): Promise<ScanRecord> {
+  const response = await fetch(`${API_BASE_URL}/api/scans`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      repository_id: repositoryId,
+      branch: branch || null,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as ScanRecord;
+}
+
+export async function fetchScans(token: string): Promise<ScanRecord[]> {
+  const response = await fetch(`${API_BASE_URL}/api/scans`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as ScanRecord[];
+}
+
+export async function fetchScanFindings(
+  token: string,
+  scanId: string
+): Promise<VulnerabilityRecord[]> {
+  const response = await fetch(`${API_BASE_URL}/api/scans/${scanId}/findings`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as VulnerabilityRecord[];
+}
+
+export async function fetchVulnerabilities(
+  token: string,
+  severity?: string
+): Promise<VulnerabilityRecord[]> {
+  const query = severity ? `?severity=${encodeURIComponent(severity)}` : "";
+  const response = await fetch(`${API_BASE_URL}/api/vulnerabilities${query}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as VulnerabilityRecord[];
+}
