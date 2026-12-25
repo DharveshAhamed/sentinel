@@ -6,12 +6,14 @@ import { useRouter } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import {
   clearStoredToken,
+  fetchAgents,
   fetchConnectedRepositories,
   fetchCurrentUser,
   fetchHealthStatus,
   fetchScans,
   fetchVulnerabilities,
   getStoredToken,
+  type AgentRecord,
   type ConnectedRepository,
   type HealthStatus,
   type ScanRecord,
@@ -27,6 +29,7 @@ export default function DashboardPage() {
   const [repos, setRepos] = useState<ConnectedRepository[]>([]);
   const [scans, setScans] = useState<ScanRecord[]>([]);
   const [vulns, setVulns] = useState<VulnerabilityRecord[]>([]);
+  const [agents, setAgents] = useState<AgentRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadDashboard = useCallback(async () => {
@@ -38,13 +41,14 @@ export default function DashboardPage() {
 
     setLoading(true);
     try {
-      const [profile, healthRes, connectedRepos, scanList, vulnList] =
+      const [profile, healthRes, connectedRepos, scanList, vulnList, agentList] =
         await Promise.all([
           fetchCurrentUser(token),
           fetchHealthStatus(),
           fetchConnectedRepositories(token),
           fetchScans(token),
           fetchVulnerabilities(token),
+          fetchAgents(token),
         ]);
       setUser(profile);
       setHealth(healthRes.data);
@@ -52,6 +56,7 @@ export default function DashboardPage() {
       setRepos(connectedRepos);
       setScans(scanList);
       setVulns(vulnList);
+      setAgents(agentList);
     } catch {
       clearStoredToken();
       router.replace("/login");
@@ -121,7 +126,11 @@ export default function DashboardPage() {
             value: String(openVulns.length),
             note: `${criticalCount} critical · ${highCount} high`,
           },
-          { label: "Active AI Agents", value: "0 / 6", note: "LangGraph in Phase 4" },
+          {
+            label: "Active AI Agents",
+            value: `${agents.filter((a) => a.enabled).length} / ${agents.length || 6}`,
+            note: "LangGraph + Ollama (qwen3:8b)",
+          },
           { label: "Validated Fixes", value: "0", note: "Sandbox in Phase 6" },
         ].map((card) => (
           <div

@@ -338,3 +338,118 @@ export async function fetchVulnerabilities(
   }
   return (await response.json()) as VulnerabilityRecord[];
 }
+
+export interface AgentRecord {
+  id: string;
+  name: string;
+  agent_type: string;
+  description: string;
+  enabled: boolean;
+}
+
+export interface AgentTaskRecord {
+  id: string;
+  scan_id: string;
+  agent_id: string;
+  agent_name: string | null;
+  agent_type: string | null;
+  task_status: string;
+  input_data: Record<string, unknown> | null;
+  output_data: Record<string, unknown> | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface AgentLogRecord {
+  id: string;
+  task_id: string;
+  log_level: string;
+  message: string;
+  created_at: string;
+}
+
+export interface ReportRecord {
+  id: string;
+  scan_id: string;
+  report_type: string;
+  report_data: {
+    executive_summary?: string;
+    risk_posture?: string;
+    key_findings_summary?: string[];
+    recommended_next_steps?: string[];
+    findings_analyzed?: number;
+    [key: string]: unknown;
+  };
+  created_at: string;
+}
+
+export interface WorkforceRunResponse {
+  scan_id: string;
+  status: string;
+  message: string;
+}
+
+export async function fetchAgents(token: string): Promise<AgentRecord[]> {
+  const response = await fetch(`${API_BASE_URL}/api/agents`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as AgentRecord[];
+}
+
+export async function runAiWorkforce(
+  token: string,
+  scanId: string
+): Promise<WorkforceRunResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/agents/scans/${scanId}/run`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as WorkforceRunResponse;
+}
+
+export async function fetchAgentTasks(
+  token: string,
+  scanId?: string | null
+): Promise<AgentTaskRecord[]> {
+  const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : "";
+  const response = await fetch(`${API_BASE_URL}/api/agents/tasks${query}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as AgentTaskRecord[];
+}
+
+export async function fetchTaskLogs(
+  token: string,
+  taskId: string
+): Promise<AgentLogRecord[]> {
+  const response = await fetch(`${API_BASE_URL}/api/agents/tasks/${taskId}/logs`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as AgentLogRecord[];
+}
+
+export async function fetchReports(token: string): Promise<ReportRecord[]> {
+  const response = await fetch(`${API_BASE_URL}/api/reports`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as ReportRecord[];
+}

@@ -9,6 +9,7 @@ import {
   fetchCurrentUser,
   fetchScans,
   getStoredToken,
+  runAiWorkforce,
   type ScanRecord,
   type UserProfile,
 } from "@/lib/api";
@@ -33,6 +34,8 @@ export default function ScansPage() {
   const [scans, setScans] = useState<ScanRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deployingScanId, setDeployingScanId] = useState<string | null>(null);
+
 
   const loadScans = useCallback(
     async (silent = false) => {
@@ -64,6 +67,24 @@ export default function ScansPage() {
     },
     [router, user]
   );
+
+  async function handleDeployAgents(scanId: string) {
+  const token = getStoredToken();
+  if (!token) return;
+  setDeployingScanId(scanId);
+  setError(null);
+  try {
+    await runAiWorkforce(token, scanId);
+    router.push(`/agents?scan_id=${scanId}`);
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Failed to deploy AI workforce."
+    );
+  } finally {
+    setDeployingScanId(null);
+  }
+}
+
 
   useEffect(() => {
     void loadScans(false);
@@ -176,6 +197,17 @@ export default function ScansPage() {
                 >
                   View Findings ({scan.findings_count})
                 </Link>
+                {scan.status === "completed" && (
+  <button
+    type="button"
+    disabled={deployingScanId === scan.id}
+    onClick={() => void handleDeployAgents(scan.id)}
+    className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+  >
+    {deployingScanId === scan.id ? "Deploying..." : "Deploy AI Agents"}
+  </button>
+)}
+
               </div>
             </div>
           ))}

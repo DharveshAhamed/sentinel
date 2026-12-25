@@ -16,11 +16,12 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Repositories", href: "/repositories", phase: null },
   { label: "Scan History", href: "/scans", phase: null },
   { label: "Vulnerabilities", href: "/vulnerabilities", phase: null },
-  { label: "AI Workforce", href: null, phase: "Phase 4" },
+  { label: "AI Workforce", href: "/agents", phase: null },
   { label: "Remediation", href: null, phase: "Phase 5" },
-  { label: "Reports", href: null, phase: "Phase 4" },
+  { label: "Reports", href: "/reports", phase: null },
   { label: "Settings", href: null, phase: "Phase 8" },
 ];
+
 
 
 interface AppShellProps {
