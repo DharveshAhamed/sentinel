@@ -10,12 +10,14 @@ import {
   fetchConnectedRepositories,
   fetchCurrentUser,
   fetchHealthStatus,
+  fetchRemediations,
   fetchScans,
   fetchVulnerabilities,
   getStoredToken,
   type AgentRecord,
   type ConnectedRepository,
   type HealthStatus,
+  type RemediationProposalRecord,
   type ScanRecord,
   type UserProfile,
   type VulnerabilityRecord,
@@ -30,6 +32,7 @@ export default function DashboardPage() {
   const [scans, setScans] = useState<ScanRecord[]>([]);
   const [vulns, setVulns] = useState<VulnerabilityRecord[]>([]);
   const [agents, setAgents] = useState<AgentRecord[]>([]);
+  const [remediations, setRemediations] = useState<RemediationProposalRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadDashboard = useCallback(async () => {
@@ -41,15 +44,23 @@ export default function DashboardPage() {
 
     setLoading(true);
     try {
-      const [profile, healthRes, connectedRepos, scanList, vulnList, agentList] =
-        await Promise.all([
-          fetchCurrentUser(token),
-          fetchHealthStatus(),
-          fetchConnectedRepositories(token),
-          fetchScans(token),
-          fetchVulnerabilities(token),
-          fetchAgents(token),
-        ]);
+      const [
+        profile,
+        healthRes,
+        connectedRepos,
+        scanList,
+        vulnList,
+        agentList,
+        remediationList,
+      ] = await Promise.all([
+        fetchCurrentUser(token),
+        fetchHealthStatus(),
+        fetchConnectedRepositories(token),
+        fetchScans(token),
+        fetchVulnerabilities(token),
+        fetchAgents(token),
+        fetchRemediations(token),
+      ]);
       setUser(profile);
       setHealth(healthRes.data);
       setLatencyMs(healthRes.latencyMs);
@@ -57,6 +68,7 @@ export default function DashboardPage() {
       setScans(scanList);
       setVulns(vulnList);
       setAgents(agentList);
+      setRemediations(remediationList);
     } catch {
       clearStoredToken();
       router.replace("/login");
@@ -81,6 +93,7 @@ export default function DashboardPage() {
   const openVulns = vulns.filter((v) => v.status === "open");
   const criticalCount = openVulns.filter((v) => v.severity === "critical").length;
   const highCount = openVulns.filter((v) => v.severity === "high").length;
+  const validatedCount = remediations.filter((r) => r.status === "validated").length;
 
   return (
     <AppShell
@@ -131,7 +144,11 @@ export default function DashboardPage() {
             value: `${agents.filter((a) => a.enabled).length} / ${agents.length || 6}`,
             note: "LangGraph + Ollama (qwen3:8b)",
           },
-          { label: "Validated Fixes", value: "0", note: "Sandbox in Phase 6" },
+          {
+            label: "Validated Fixes",
+            value: String(validatedCount),
+            note: `${remediations.length} total proposal(s)`,
+          },
         ].map((card) => (
           <div
             key={card.label}

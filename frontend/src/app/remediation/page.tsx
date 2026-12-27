@@ -11,17 +11,29 @@ import {
   fetchRemediations,
   getStoredToken,
   proposeRemediation,
+  validateRemediation,
   type RemediationProposalRecord,
   type UserProfile,
 } from "@/lib/api";
 
-const STATUS_FILTERS = ["all", "pending", "approved", "rejected"] as const;
+const STATUS_FILTERS = [
+  "all",
+  "pending",
+  "approved",
+  "validated",
+  "validation_failed",
+  "needs_review",
+  "rejected",
+] as const;
 
 function statusBadge(status: string): string {
   switch (status.toLowerCase()) {
+    case "validated":
+      return "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
     case "approved":
       return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
     case "rejected":
+    case "validation_failed":
       return "bg-rose-500/20 text-rose-300 border-rose-500/40";
     default:
       return "bg-amber-500/20 text-amber-300 border-amber-500/40";
@@ -36,6 +48,7 @@ export default function RemediationPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
+  const [validating, setValidating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -87,8 +100,8 @@ export default function RemediationPage() {
       setSelected(updated);
       setNotice(
         decision === "approved"
-          ? `Approved remediation v${updated.version_number} for ${updated.affected_file}.`
-          : `Rejected remediation v${updated.version_number}. You can generate a new version below.`
+          ? `Approved remediation v${updated.version_number}. You can now run Sandbox Validation.`
+          : `Rejected remediation v${updated.version_number}. You can regenerate a new version.`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save decision.");
@@ -122,6 +135,31 @@ export default function RemediationPage() {
     }
   }
 
+  async function handleValidate() {
+    const token = getStoredToken();
+    if (!token || !selected) return;
+
+    setValidating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await validateRemediation(token, selected.id);
+      setProposals((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setSelected(updated);
+      setNotice(
+        `Validation complete — status is now "${updated.status}". See the Sandbox Validation Report below.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Sandbox validation failed."
+      );
+    } finally {
+      setValidating(false);
+    }
+  }
+
   if (loading || !user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
@@ -134,6 +172,12 @@ export default function RemediationPage() {
     statusFilter === "all"
       ? proposals
       : proposals.filter((p) => p.status.toLowerCase() === statusFilter);
+
+  const canValidate =
+    selected !== null &&
+    ["approved", "validation_failed", "needs_review", "validated"].includes(
+      selected.status
+    );
 
   return (
     <AppShell
@@ -173,7 +217,7 @@ export default function RemediationPage() {
                 : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
             }`}
           >
-            {st}
+            {st.replace("_", " ")}
           </button>
         ))}
         <span className="ml-auto text-xs text-slate-400">
@@ -183,15 +227,11 @@ export default function RemediationPage() {
 
       {visible.length === 0 ? (
         <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-400">
-          No remediation proposals found. Open{" "}
+          No remediation proposals match this filter. Open{" "}
           <Link href="/vulnerabilities" className="text-cyan-400 underline">
             Vulnerabilities
           </Link>{" "}
-          to generate a fix, or deploy AI agents from{" "}
-          <Link href="/scans" className="text-cyan-400 underline">
-            Scan History
-          </Link>
-          .
+          to generate a fix.
         </section>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -216,7 +256,7 @@ export default function RemediationPage() {
                         prop.status
                       )}`}
                     >
-                      {prop.status}
+                      {prop.status.replace("_", " ")}
                     </span>
                     <span className="font-mono text-[11px] text-slate-400">
                       v{prop.version_number}
@@ -234,7 +274,7 @@ export default function RemediationPage() {
             })}
           </section>
 
-          {/* Side-by-Side Diff & Human Approval Panel */}
+          {/* Side-by-Side Diff, Human Approval & Sandbox Validation */}
           <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-2">
             {selected && (
               <div className="space-y-6">
@@ -246,7 +286,7 @@ export default function RemediationPage() {
                           selected.status
                         )}`}
                       >
-                        {selected.status}
+                        {selected.status.replace("_", " ")}
                       </span>
                       <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
                         v{selected.version_number}
@@ -264,11 +304,11 @@ export default function RemediationPage() {
                     </p>
                   </div>
 
-                  {/* Human Approval Controls */}
+                  {/* Action Controls */}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={acting}
+                      disabled={acting || validating}
                       onClick={() => void handleDecision("approved")}
                       className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
                     >
@@ -276,15 +316,27 @@ export default function RemediationPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={acting}
+                      disabled={acting || validating}
                       onClick={() => void handleDecision("rejected")}
                       className="rounded-lg border border-rose-500/50 bg-rose-500/15 px-3.5 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 disabled:opacity-50"
                     >
                       Reject
                     </button>
+                    {canValidate && (
+                      <button
+                        type="button"
+                        disabled={acting || validating}
+                        onClick={() => void handleValidate()}
+                        className="rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                      >
+                        {validating
+                          ? "Validating in Sandbox..."
+                          : "Run Sandbox Validation"}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      disabled={acting}
+                      disabled={acting || validating}
                       onClick={() => void handleRegenerate()}
                       className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500 disabled:opacity-50"
                     >
@@ -321,6 +373,48 @@ export default function RemediationPage() {
                   <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-300">
                     {selected.explanation}
                   </p>
+                </div>
+
+                {/* Sandbox Validation Reports */}
+                <div className="border-t border-slate-800 pt-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
+                    Sandbox Validation Reports
+                  </h3>
+                  {selected.validations.length === 0 ? (
+                    <p className="mt-2 text-xs text-slate-500">
+                      {canValidate
+                        ? "Ready for validation. Click Run Sandbox Validation above to compare before/after security scans and run tests in Docker."
+                        : "Approve this fix first to unlock isolated Docker sandbox validation."}
+                    </p>
+                  ) : (
+                    <div className="mt-3 space-y-3">
+                      {selected.validations.map((val) => (
+                        <div
+                          key={val.id}
+                          className="rounded-lg border border-slate-800 bg-slate-950 p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-slate-200">
+                                Scanner: {val.scanner_status}
+                              </span>
+                              <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-slate-200">
+                                Tests: {val.test_status}
+                              </span>
+                            </div>
+                            <span className="text-slate-500">
+                              {new Date(val.created_at).toLocaleString()}
+                            </span>
+                          </div>
+                          {val.test_output && (
+                            <pre className="mt-3 max-h-56 overflow-auto rounded border border-slate-800 bg-slate-900/70 p-3 font-mono text-[11px] text-slate-300">
+                              {val.test_output}
+                            </pre>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Approval Audit Trail */}

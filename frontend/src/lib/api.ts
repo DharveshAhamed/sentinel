@@ -463,6 +463,15 @@ export interface ApprovalRecord {
   approved_at: string;
 }
 
+export interface ValidationResultRecord {
+  id: string;
+  remediation_id: string;
+  test_status: string;
+  scanner_status: string;
+  test_output: string | null;
+  created_at: string;
+}
+
 export interface RemediationProposalRecord {
   id: string;
   vulnerability_id: string;
@@ -477,7 +486,9 @@ export interface RemediationProposalRecord {
   version_number: number;
   created_at: string;
   approvals: ApprovalRecord[];
+  validations: ValidationResultRecord[];
 }
+
 
 export async function fetchRemediations(
   token: string,
@@ -528,6 +539,23 @@ export async function decideRemediation(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ decision }),
+    }
+  );
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as RemediationProposalRecord;
+}
+
+export async function validateRemediation(
+  token: string,
+  remediationId: string
+): Promise<RemediationProposalRecord> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/remediation/${remediationId}/validate`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
     }
   );
   if (!response.ok) {
