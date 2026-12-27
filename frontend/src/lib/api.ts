@@ -453,3 +453,85 @@ export async function fetchReports(token: string): Promise<ReportRecord[]> {
   }
   return (await response.json()) as ReportRecord[];
 }
+
+export interface ApprovalRecord {
+  id: string;
+  remediation_id: string;
+  user_id: string;
+  user_name: string | null;
+  decision: string;
+  approved_at: string;
+}
+
+export interface RemediationProposalRecord {
+  id: string;
+  vulnerability_id: string;
+  vulnerability_title: string;
+  vulnerability_severity: string;
+  affected_file: string;
+  line_number: number | null;
+  original_code: string;
+  proposed_patch: string;
+  explanation: string;
+  status: string;
+  version_number: number;
+  created_at: string;
+  approvals: ApprovalRecord[];
+}
+
+export async function fetchRemediations(
+  token: string,
+  statusFilter?: string
+): Promise<RemediationProposalRecord[]> {
+  const query =
+    statusFilter && statusFilter !== "all"
+      ? `?status=${encodeURIComponent(statusFilter)}`
+      : "";
+  const response = await fetch(`${API_BASE_URL}/api/remediation${query}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as RemediationProposalRecord[];
+}
+
+export async function proposeRemediation(
+  token: string,
+  vulnerabilityId: string
+): Promise<RemediationProposalRecord> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/remediation/${vulnerabilityId}/propose`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as RemediationProposalRecord;
+}
+
+export async function decideRemediation(
+  token: string,
+  remediationId: string,
+  decision: "approved" | "rejected"
+): Promise<RemediationProposalRecord> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/remediation/${remediationId}/approve`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ decision }),
+    }
+  );
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+  return (await response.json()) as RemediationProposalRecord;
+}

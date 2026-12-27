@@ -10,6 +10,7 @@ import {
   fetchScanFindings,
   fetchVulnerabilities,
   getStoredToken,
+  proposeRemediation,
   type UserProfile,
   type VulnerabilityRecord,
 } from "@/lib/api";
@@ -40,6 +41,28 @@ function VulnerabilitiesContent() {
   const [selected, setSelected] = useState<VulnerabilityRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+    const [generatingFix, setGeneratingFix] = useState(false);
+
+  async function handleGenerateFix(vulnerabilityId: string) {
+    const token = getStoredToken();
+    if (!token) return;
+    setGeneratingFix(true);
+    setError(null);
+    try {
+      await proposeRemediation(token, vulnerabilityId);
+      router.push("/remediation");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to generate remediation fix. Is Ollama running?"
+      );
+    } finally {
+      setGeneratingFix(false);
+    }
+  }
+
 
   const loadFindings = useCallback(async () => {
     const token = getStoredToken();
@@ -229,9 +252,17 @@ function VulnerabilitiesContent() {
                   </div>
                 )}
 
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
-                  AI Investigation & Remediation Agents unlock in Phase 4.
-                </div>
+                                <button
+                  type="button"
+                  disabled={generatingFix}
+                  onClick={() => void handleGenerateFix(selected.id)}
+                  className="w-full rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                >
+                  {generatingFix
+                    ? "Generating Secure Patch via qwen3:8b..."
+                    : "Generate AI Remediation Fix"}
+                </button>
+
               </div>
             ) : (
               <p className="text-sm text-slate-400">
