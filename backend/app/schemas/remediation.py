@@ -1,4 +1,4 @@
-"""Pydantic schemas for remediation proposals, versions, and human approvals."""
+"""Pydantic schemas for remediation proposals, versions, approvals, and validations."""
 
 from datetime import datetime
 from typing import Literal
@@ -26,8 +26,21 @@ class ApprovalRecordResponse(BaseModel):
     approved_at: datetime
 
 
+class ValidationResultResponse(BaseModel):
+    """Sandbox test suite and before/after scanner validation result."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    remediation_id: uuid.UUID
+    test_status: str
+    scanner_status: str
+    test_output: str | None
+    created_at: datetime
+
+
 class RemediationProposalResponse(BaseModel):
-    """Remediation proposal enriched with vulnerability context and approval history."""
+    """Remediation proposal enriched with vulnerability context, approvals, and validations."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -44,3 +57,4 @@ class RemediationProposalResponse(BaseModel):
     version_number: int = Field(ge=1)
     created_at: datetime
     approvals: list[ApprovalRecordResponse] = Field(default_factory=list)
+    validations: list[ValidationResultResponse] = Field(default_factory=list)

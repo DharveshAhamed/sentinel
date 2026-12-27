@@ -1,4 +1,4 @@
-"""Remediation proposal generation, version listing, and human approval routes."""
+"""Remediation proposal generation, version listing, human approval, and validation routes."""
 
 import uuid
 
@@ -7,15 +7,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.remediator import propose_remediation
+from app.agents.tester import validate_remediation
 from app.core.permissions import get_current_user, require_organization_membership
 from app.db.session import get_db
 from app.models.auth import OrganizationMember, User
-from app.models.remediation import Approval, RemediationProposal
+from app.models.remediation import Approval, RemediationProposal, ValidationResult
 from app.models.repository import Repository, Scan, Vulnerability
 from app.schemas.remediation import (
     ApprovalDecisionRequest,
     ApprovalRecordResponse,
     RemediationProposalResponse,
+    ValidationResultResponse,
 )
 
 router = APIRouter(prefix="/api/remediation", tags=["Remediation & Approvals"])
@@ -42,8 +44,7 @@ def _build_remediation_response(
     vuln: Vulnerability,
     db: Session,
 ) -> RemediationProposalResponse:
-    """Assemble a RemediationProposalResponse with version number and approvals."""
-    # Compute version number (1-indexed chronological order for this vulnerability)
+    """Assemble a RemediationProposalResponse with version number, approvals, and validations."""
     all_ids = list(
         db.execute(
             select(RemediationProposal.id)
@@ -71,6 +72,17 @@ def _build_remediation_response(
         for appr, user_name in approval_rows
     ]
 
+    validation_rows = list(
+        db.execute(
+            select(ValidationResult)
+            .where(ValidationResult.remediation_id == proposal.id)
+            .order_by(ValidationResult.created_at.desc())
+        ).scalars().all()
+    )
+    validations = [
+        ValidationResultResponse.model_validate(v) for v in validation_rows
+    ]
+
     return RemediationProposalResponse(
         id=proposal.id,
         vulnerability_id=vuln.id,
@@ -85,6 +97,7 @@ def _build_remediation_response(
         version_number=version_num,
         created_at=proposal.created_at,
         approvals=approvals,
+        validations=validations,
     )
 
 
@@ -144,7 +157,7 @@ def get_remediation(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RemediationProposalResponse:
-    """Return a single remediation proposal with its approval audit trail."""
+    """Return a single remediation proposal with its approval and validation history."""
     proposal = db.get(RemediationProposal, remediation_id)
     if proposal is None:
         raise HTTPException(
@@ -229,5 +242,44 @@ def decide_remediation(
         "approved_for_validation" if payload.decision == "approved" else "open"
     )
     db.commit()
+    db.refresh(proposal)
+    return _build_remediation_response(proposal, vuln, db)
+
+
+@router.post("/{remediation_id}/validate", response_model=RemediationProposalResponse)
+def run_remediation_validation(
+    remediation_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RemediationProposalResponse:
+    """Validate an approved remediation proposal via before/after scans and Docker sandbox."""
+    proposal = db.get(RemediationProposal, remediation_id)
+    if proposal is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Remediation proposal not found.",
+        )
+    vuln = _get_authorized_vulnerability(proposal.vulnerability_id, current_user, db)
+
+    if proposal.status not in {
+        "approved",
+        "validation_failed",
+        "needs_review",
+        "validated",
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Remediation must be explicitly approved by a developer before validation.",
+        )
+
+    scan = db.get(Scan, vuln.scan_id)
+    repo = db.get(Repository, scan.repository_id) if scan else None
+    if scan is None or repo is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Associated scan or repository not found.",
+        )
+
+    validate_remediation(proposal=proposal, vuln=vuln, scan=scan, repo=repo, db=db)
     db.refresh(proposal)
     return _build_remediation_response(proposal, vuln, db)
